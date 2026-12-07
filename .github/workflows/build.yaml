@@ -1,0 +1,136 @@
+name: Build release binaries
+
+on:
+  # Trigger manually against a wintty tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "wintty tag to build (e.g. w1.0.0-rc.9)"
+        required: true
+
+env:
+  WINTTY_REPO: deblasis/wintty
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            rid: win-x64
+            platform: x64
+            # The committed packages.lock.json only has a win-x64 RID section,
+            # so locked restore is only possible for x64.
+            locked: "true"
+          - arch: arm64
+            runner: windows-11-arm
+            rid: win-arm64
+            platform: ARM64
+            locked: "false"
+    steps:
+      # Checked out at the workspace root so setup-zig reads the tag's
+      # build.zig.zon (minimum_zig_version) and setup-dotnet reads the
+      # tag's global.json.
+      - name: Checkout wintty ${{ inputs.tag }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.WINTTY_REPO }}
+          ref: refs/tags/${{ inputs.tag }}
+
+      - uses: mlugg/setup-zig@v2
+
+      - uses: actions/setup-dotnet@v4
+
+      - name: Toolchain versions
+        run: |
+          zig version
+          dotnet --version
+          git log -1 --format='%H %cd'
+
+      # Same flags as upstream's `just build-dll-release`: distributed
+      # builds must target the baseline CPU.
+      - name: Build libghostty (ReleaseFast)
+        run: zig build -Dapp-runtime=none -Doptimize=ReleaseFast -Dcpu=baseline
+
+      # NativeAOT publish, the same thing the upstream installer ships.
+      - name: Publish Wintty (NativeAOT)
+        run: >-
+          dotnet publish windows/Ghostty/Ghostty.csproj
+          -c Release
+          -r ${{ matrix.rid }}
+          /p:Platform=${{ matrix.platform }}
+          /p:RestoreLockedMode=${{ matrix.locked }}
+          -o out/publish
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "wintty-${{ inputs.tag }}-windows-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path dist, out/symbols | Out-Null
+
+          # Ship symbols separately, as upstream packaging does.
+          Get-ChildItem out/publish -Recurse -Filter *.pdb | ForEach-Object {
+            Move-Item $_.FullName out/symbols/
+          }
+
+          if (-not (Test-Path out/publish/Wintty.exe)) { throw 'Wintty.exe missing from publish output' }
+
+          Compress-Archive -Path out/publish/* -DestinationPath "dist/$name.zip"
+          if (Get-ChildItem out/symbols) {
+            Compress-Archive -Path out/symbols/* -DestinationPath "dist/$name-symbols.zip"
+          }
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wintty-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Create release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: wintty-*
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * | tee SHA256SUMS
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          commit=$(git ls-remote "https://github.com/$WINTTY_REPO" "refs/tags/$TAG^{}" "refs/tags/$TAG" | head -1 | cut -f1)
+          notes="Unsigned Windows builds of [$WINTTY_REPO@$TAG](https://github.com/$WINTTY_REPO/releases/tag/$TAG) (\`$commit\`)."
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists, replacing assets"
+            gh release upload "$TAG" dist/* --clobber
+          else
+            prerelease=()
+            [[ "$TAG" == *-* ]] && prerelease=(--prerelease)
+            gh release create "$TAG" dist/* \
+              --title "$TAG" \
+              --notes "$notes" \
+              "${prerelease[@]}"
+          fi
