@@ -151,7 +151,8 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          commit=$(git ls-remote "https://github.com/$WINTTY_REPO" "refs/tags/$TAG^{}" "refs/tags/$TAG" | head -1 | cut -f1)
+          # Annotated tags list the tag object first; prefer the peeled commit (^{}).
+          commit=$(git ls-remote "https://github.com/$WINTTY_REPO" "refs/tags/$TAG" "refs/tags/$TAG^{}" | sort -k2 -r | head -1 | cut -f1)
           notes="Unsigned Windows builds of [$WINTTY_REPO@$TAG](https://github.com/$WINTTY_REPO/releases/tag/$TAG) (\`$commit\`)."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
