@@ -57,6 +57,30 @@ jobs:
           dotnet --version
           git log -1 --format='%H %cd'
 
+      # MSVC's ARM64 linker patches around Cortex-A53 erratum 843419, which
+      # it cannot do inside one huge section (LNK1322). Zig emits all of
+      # libghostty's Zig code as a single section unless function sections
+      # are enabled (the /Gy equivalent), so turn them on for the static lib.
+      - name: Patch libghostty for ARM64 (function sections)
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The option was renamed after Zig 0.16 (link_function_sections ->
+          # function_sections); read the installed std to pick the name.
+          $zigDir = Split-Path (Get-Command zig).Source
+          $compile = Get-Content -Raw (Join-Path $zigDir 'lib/std/Build/Step/Compile.zig')
+          $prefix = if ($compile -match '(?m)^link_function_sections:') { 'link_' } else { '' }
+          $f = 'src/build/GhosttyLib.zig'
+          $c = Get-Content -Raw $f
+          $anchor = 'lib.bundle_compiler_rt = true;'
+          if (([regex]::Matches($c, [regex]::Escape($anchor))).Count -ne 1) {
+            throw "expected exactly one '$anchor' in $f"
+          }
+          $c = $c.Replace($anchor, "$anchor`n    lib.${prefix}function_sections = true;`n    lib.${prefix}data_sections = true;")
+          Set-Content -NoNewline -Path $f -Value $c
+          git diff -- $f
+
       # Same flags as upstream's `just build-dll-release`: distributed
       # builds must target the baseline CPU.
       - name: Build libghostty (ReleaseFast)
