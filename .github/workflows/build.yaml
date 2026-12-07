@@ -21,17 +21,23 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
+      # Both arches build on windows-2022 (VS 2022). The VS 2026 images
+      # (windows-latest, windows-11-arm) ship an MSVC STL that rejects
+      # clang < 22 (STL1000), which older Zig releases bundle. ARM64 is
+      # cross-compiled; upstream csproj supports ARM64 from an x64 agent.
       matrix:
         include:
           - arch: x64
-            runner: windows-latest
+            runner: windows-2022
+            zig_target: x86_64-windows-msvc
             rid: win-x64
             platform: x64
             # The committed packages.lock.json only has a win-x64 RID section,
             # so locked restore is only possible for x64.
             locked: "true"
           - arch: arm64
-            runner: windows-11-arm
+            runner: windows-2022
+            zig_target: aarch64-windows-msvc
             rid: win-arm64
             platform: ARM64
             locked: "false"
@@ -40,14 +46,14 @@ jobs:
       # build.zig.zon (minimum_zig_version) and setup-dotnet reads the
       # tag's global.json.
       - name: Checkout wintty ${{ inputs.tag }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.WINTTY_REPO }}
           ref: refs/tags/${{ inputs.tag }}
 
       - uses: mlugg/setup-zig@v2
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
 
       - name: Toolchain versions
         run: |
@@ -58,7 +64,7 @@ jobs:
       # Same flags as upstream's `just build-dll-release`: distributed
       # builds must target the baseline CPU.
       - name: Build libghostty (ReleaseFast)
-        run: zig build -Dapp-runtime=none -Doptimize=ReleaseFast -Dcpu=baseline
+        run: zig build -Dapp-runtime=none -Doptimize=ReleaseFast -Dcpu=baseline -Dtarget=${{ matrix.zig_target }} --summary failures
 
       # NativeAOT publish, the same thing the upstream installer ships.
       - name: Publish Wintty (NativeAOT)

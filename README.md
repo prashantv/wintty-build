@@ -10,7 +10,8 @@ with a wintty tag (e.g. `w1.0.0-rc.9`). The workflow:
    (`build.zig.zon`, `global.json`)
 2. builds libghostty (`zig build -Dapp-runtime=none -Doptimize=ReleaseFast -Dcpu=baseline`)
 3. publishes the NativeAOT app (`dotnet publish -c Release -r win-<arch>`)
-   on native `windows-latest` and `windows-11-arm` runners
+   on `windows-2022` (ARM64 is cross-compiled; the VS 2026 images reject
+   the clang bundled with older Zig releases)
 4. creates a release with the same name as the tag, with these assets:
    - `wintty-<tag>-windows-<arch>.zip`: the app; unzip and run `Wintty.exe`
    - `wintty-<tag>-windows-<arch>-symbols.zip`: the PDBs
