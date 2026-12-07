@@ -20,7 +20,21 @@ with a wintty tag (e.g. `w1.0.0-rc.9`). The workflow:
 If you run it again for the same tag, it replaces the existing release's
 assets.
 
-Notes:
+## Patches
+
+These builds are not byte-for-byte upstream. The workflow applies these
+patches to the checked-out source, and fails if a patch no longer applies:
+
+- **`accent-color` sets the pane border.** Upstream draws the active-pane
+  border and the selected-tab stroke in `cursor-color` and ignores
+  `accent-color` there, though the setting's own description says it
+  covers the focus border. With the patch, `accent-color` wins when set,
+  so the border can differ from the cursor (e.g. `accent-color = #444444`).
+  When it is unset, behaviour is unchanged.
+- **ARM64 only: function sections for libghostty.** Without them MSVC's
+  ARM64 linker fails with `LNK1322` (Cortex-A53 erratum 843419 fixup).
+
+## Notes
 
 - NuGet restore is unlocked: wintty's committed `packages.lock.json` files
   cover only `win-x64` and pin SDK-implicit packages to the SDK patch they

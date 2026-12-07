@@ -81,6 +81,24 @@ jobs:
           Set-Content -NoNewline -Path $f -Value $c
           git diff -- $f
 
+      # accent-color is documented as setting "the active tab background,
+      # focus border, and tab strip rail", but the active-pane border and
+      # the tab stroke ignore it and always use cursor-color. Honor
+      # accent-color there when it is set, so the border can differ from
+      # the cursor. Unset, the behaviour is unchanged.
+      - name: Patch Wintty (accent-color drives the pane border)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = 'windows/Ghostty/MainWindow.xaml.cs'
+          $c = Get-Content -Raw $f
+          $old = '_configService.CursorColor ?? _configService.ForegroundColor'
+          $new = '_configService.AccentColor ?? _configService.CursorColor ?? _configService.ForegroundColor'
+          $n = ([regex]::Matches($c, [regex]::Escape($old))).Count
+          if ($n -ne 2) { throw "expected 2 occurrences of '$old' in $f, found $n" }
+          Set-Content -NoNewline -Path $f -Value $c.Replace($old, $new)
+          git diff -- $f
+
       # Same flags as upstream's `just build-dll-release`: distributed
       # builds must target the baseline CPU.
       - name: Build libghostty (ReleaseFast)
@@ -153,11 +171,12 @@ jobs:
           set -euo pipefail
           # Annotated tags list the tag object first; prefer the peeled commit (^{}).
           commit=$(git ls-remote "https://github.com/$WINTTY_REPO" "refs/tags/$TAG" "refs/tags/$TAG^{}" | sort -k2 -r | head -1 | cut -f1)
-          notes="Unsigned Windows builds of [$WINTTY_REPO@$TAG](https://github.com/$WINTTY_REPO/releases/tag/$TAG) (\`$commit\`)."
+          notes="Unsigned Windows builds of [$WINTTY_REPO@$TAG](https://github.com/$WINTTY_REPO/releases/tag/$TAG) (\`$commit\`). Includes small patches, see [README](https://github.com/$GH_REPO#patches)."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG exists, replacing assets"
             gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes "$notes"
           else
             prerelease=()
             [[ "$TAG" == *-* ]] && prerelease=(--prerelease)
