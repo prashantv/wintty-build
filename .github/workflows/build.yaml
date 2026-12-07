@@ -32,15 +32,11 @@ jobs:
             zig_target: x86_64-windows-msvc
             rid: win-x64
             platform: x64
-            # The committed packages.lock.json only has a win-x64 RID section,
-            # so locked restore is only possible for x64.
-            locked: "true"
           - arch: arm64
             runner: windows-2022
             zig_target: aarch64-windows-msvc
             rid: win-arm64
             platform: ARM64
-            locked: "false"
     steps:
       # Checked out at the workspace root so setup-zig reads the tag's
       # build.zig.zon (minimum_zig_version) and setup-dotnet reads the
@@ -67,13 +63,16 @@ jobs:
         run: zig build -Dapp-runtime=none -Doptimize=ReleaseFast -Dcpu=baseline -Dtarget=${{ matrix.zig_target }} --summary failures
 
       # NativeAOT publish, the same thing the upstream installer ships.
+      # Unlocked restore: the committed packages.lock.json files only cover
+      # win-x64 and pin implicit SDK packages (ILCompiler, ILLink) to the
+      # SDK patch the tag was locked with, which the runner rarely has.
       - name: Publish Wintty (NativeAOT)
         run: >-
           dotnet publish windows/Ghostty/Ghostty.csproj
           -c Release
           -r ${{ matrix.rid }}
           /p:Platform=${{ matrix.platform }}
-          /p:RestoreLockedMode=${{ matrix.locked }}
+          /p:RestoreLockedMode=false
           -o out/publish
 
       - name: Package

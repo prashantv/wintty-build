@@ -22,6 +22,7 @@ assets.
 
 Notes:
 
-- The ARM64 build uses an unlocked NuGet restore because wintty's committed
-  `packages.lock.json` covers only `win-x64`.
+- NuGet restore is unlocked: wintty's committed `packages.lock.json` files
+  cover only `win-x64` and pin SDK-implicit packages to the SDK patch they
+  were generated with.
 - Wintty needs a GPU with DirectX 12 feature level 12.0.
