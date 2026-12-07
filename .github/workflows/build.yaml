@@ -99,12 +99,14 @@ jobs:
           /p:RestoreLockedMode=false
           -o out/publish
 
+      # Everything goes under out/: the workspace root is the wintty checkout,
+      # which has its own dist/ directory.
       - name: Package
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $name = "wintty-${{ inputs.tag }}-windows-${{ matrix.arch }}"
-          New-Item -ItemType Directory -Force -Path dist, out/symbols | Out-Null
+          New-Item -ItemType Directory -Force -Path out/release, out/symbols | Out-Null
 
           # Ship symbols separately, as upstream packaging does.
           Get-ChildItem out/publish -Recurse -Filter *.pdb | ForEach-Object {
@@ -113,16 +115,16 @@ jobs:
 
           if (-not (Test-Path out/publish/Wintty.exe)) { throw 'Wintty.exe missing from publish output' }
 
-          Compress-Archive -Path out/publish/* -DestinationPath "dist/$name.zip"
+          Compress-Archive -Path out/publish/* -DestinationPath "out/release/$name.zip"
           if (Get-ChildItem out/symbols) {
-            Compress-Archive -Path out/symbols/* -DestinationPath "dist/$name-symbols.zip"
+            Compress-Archive -Path out/symbols/* -DestinationPath "out/release/$name-symbols.zip"
           }
-          Get-ChildItem dist | Format-Table Name, Length
+          Get-ChildItem out/release | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v4
         with:
           name: wintty-${{ matrix.arch }}
-          path: dist/*
+          path: out/release/*
           if-no-files-found: error
 
   release:
@@ -140,7 +142,7 @@ jobs:
 
       - name: Checksums
         working-directory: dist
-        run: sha256sum * | tee SHA256SUMS
+        run: sha256sum *.zip | tee SHA256SUMS
 
       - name: Create or update release
         env:
