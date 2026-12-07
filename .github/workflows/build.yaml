@@ -47,9 +47,23 @@ jobs:
           repository: ${{ env.WINTTY_REPO }}
           ref: refs/tags/${{ inputs.tag }}
 
+      # setup-zig keys its build cache on the host, and both arches build on
+      # x64 hosts: without a per-arch key they race for one cache entry. A
+      # full ReleaseFast build's cache is ~2.2 GB, over the default 2 GB
+      # limit, which makes setup-zig clear it before saving.
       - uses: mlugg/setup-zig@v2
+        with:
+          cache-key: ${{ matrix.arch }}
+          cache-size-limit: 4096
 
       - uses: actions/setup-dotnet@v6
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ matrix.arch }}-${{ hashFiles('global.json', '**/*.csproj', '**/Directory.Build.props', '**/Directory.Build.targets') }}
+          restore-keys: nuget-${{ matrix.arch }}-
 
       - name: Toolchain versions
         run: |
