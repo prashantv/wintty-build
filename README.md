@@ -29,8 +29,10 @@ patches to the checked-out source, and fails if a patch no longer applies:
   border and the selected-tab stroke in `cursor-color` and ignores
   `accent-color` there, though the setting's own description says it
   covers the focus border. With the patch, `accent-color` wins when set,
-  so the border can differ from the cursor (e.g. `accent-color = #444444`).
-  When it is unset, behaviour is unchanged.
+  so the border can differ from the cursor, and is used exactly as written:
+  upstream's 3:1 contrast floor still applies to the cursor-color
+  fallback but not to an explicit `accent-color`, so dim borders such as
+  WezTerm's `#444444` work. When it is unset, behaviour is unchanged.
 - **ARM64 only: function sections for libghostty.** Without them MSVC's
   ARM64 linker fails with `LNK1322` (Cortex-A53 erratum 843419 fixup).
 

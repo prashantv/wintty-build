@@ -98,19 +98,23 @@ jobs:
       # accent-color is documented as setting "the active tab background,
       # focus border, and tab strip rail", but the active-pane border and
       # the tab stroke ignore it and always use cursor-color. Honor
-      # accent-color there when it is set, so the border can differ from
-      # the cursor. Unset, the behaviour is unchanged.
+      # accent-color there when it is set, exactly as written: the 3:1
+      # contrast floor (LegibleChromeAccent) still applies to the derived
+      # cursor-color fallback, but not to an explicit user choice, so dim
+      # borders like WezTerm's #444444 are possible. Unset, the behaviour
+      # is unchanged.
       - name: Patch Wintty (accent-color drives the pane border)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $f = 'windows/Ghostty/MainWindow.xaml.cs'
           $c = Get-Content -Raw $f
-          $old = '_configService.CursorColor ?? _configService.ForegroundColor'
-          $new = '_configService.AccentColor ?? _configService.CursorColor ?? _configService.ForegroundColor'
-          $n = ([regex]::Matches($c, [regex]::Escape($old))).Count
-          if ($n -ne 2) { throw "expected 2 occurrences of '$old' in $f, found $n" }
-          Set-Content -NoNewline -Path $f -Value $c.Replace($old, $new)
+          $pattern = 'LegibleChromeAccent\(\s*_configService\.CursorColor \?\? _configService\.ForegroundColor\)'
+          $n = ([regex]::Matches($c, $pattern)).Count
+          if ($n -ne 2) { throw "expected 2 matches of /$pattern/ in $f, found $n" }
+          $c = [regex]::Replace($c, $pattern,
+            '(_configService.AccentColor ?? LegibleChromeAccent(_configService.CursorColor ?? _configService.ForegroundColor))')
+          Set-Content -NoNewline -Path $f -Value $c
           git diff -- $f
 
       # Same flags as upstream's `just build-dll-release`: distributed
